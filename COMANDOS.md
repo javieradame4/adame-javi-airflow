@@ -26,6 +26,11 @@ Entorno: Windows, comandos ejecutados en **CMD** desde la raíz del repositorio.
 | 5. Persistencia | `docker compose down` | Parar y eliminar contenedores y red, sin `-v` | Se eliminan `airflow-1`, `postgres-1` y la red `adame-javi-airflow_default`. El volumen `postgres_data` **no** se elimina |
 | 5. Persistencia | `docker compose up -d` y `docker compose ps` | Volver a crear el stack desde cero | Red y contenedores nuevos; `postgres` (healthy) y `airflow` Up |
 | 5. Persistencia | `... -c "SELECT COUNT(*) FROM productos;"` | Que los datos han sobrevivido | `6`, el mismo número que antes: los contenedores son nuevos, pero PostgreSQL ha montado el mismo volumen con nombre y encuentra sus ficheros |
+| 6. Imagen | Completar `Dockerfile` con `COPY dags/etl_productos.py /opt/airflow/dags/etl_productos.py` y `COPY data/productos.csv /opt/airflow/data/productos.csv` | Que el DAG y el CSV vayan dentro de la imagen y no dependan de montar carpetas | Ver [Dockerfile](Dockerfile) |
+| 6. Imagen | `docker build -t airflow-etl:1.0 .` | Construir la imagen a partir de la oficial de Airflow | `FINISHED` en 2 s, con 3 pasos (`FROM` y los dos `COPY`). El contexto enviado es de solo **2,64 kB**, porque `.dockerignore` excluye todo salida de los dos archivos que se copian (`.env`, `evidencias/`, `.git`, etc.) ([captura](evidencias/ej6_build_y_archivos_en_imagen.png)) |
+| 6. Imagen | `docker images airflow-etl` | Que la imagen existe con su tag | `airflow-etl  1.0  1cfc70831bb2  3.21GB`. Casi todo el tamaño es de la imagen base de Airflow; los dos `COPY` añaden solo unos kB |
+| 6. Imagen | `docker run --rm --entrypoint ls airflow-etl:1.0 /opt/airflow/dags/etl_productos.py /opt/airflow/data/productos.csv` | Ver los archivos dentro de la imagen sin arrancar Airflow ni montar carpetas | Se listan las dos rutas: los archivos están dentro de la imagen. `--entrypoint ls` sustituye el arranque de Airflow por un `ls`, y `--rm` borra el contenedor al terminar |
+| 7. Minikube | `minikube version` / `kubectl version --client` | Versiones para el README | minikube v1.39.0, kubectl v1.32.2 (Kustomize v5.5.0) ([captura](evidencias/ej7_versiones_minikube_kubectl.png)) |
 
 ### Por qué se conservan los datos
 
