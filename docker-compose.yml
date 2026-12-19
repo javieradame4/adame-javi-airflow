@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-airflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local-123}
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d airflow
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  airflow:
+    image: ${AIRFLOW_IMAGE_NAME:-apache/airflow:3.3.1-python3.14}
+    command: standalone
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-airflow}:${POSTGRES_PASSWORD:-cambiar-en-local-123}@postgres:5432/airflow
+      ETL_DB_HOST: ${ETL_DB_HOST:-localhost}
+      ETL_DB_PORT: "5432"
+      ETL_DB_NAME: datos
+      ETL_DB_USER: ${POSTGRES_USER:-airflow}
+      ETL_DB_PASSWORD: ${POSTGRES_PASSWORD:-cambiar-en-local-123}
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8082}:8080"
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - ./data:/opt/airflow/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

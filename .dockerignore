@@ -1,0 +1,5 @@
+**
+!dags/
+!dags/etl_productos.py
+!data/
+!data/productos.csv

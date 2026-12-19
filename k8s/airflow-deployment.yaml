@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airflow-etl
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: airflow-etl
+  template:
+    metadata:
+      labels:
+        app: airflow-etl
+    spec:
+      containers:
+        - name: airflow
+          image: airflow-etl:1.0
+          imagePullPolicy: Never
+          args: ["standalone"]
+          env:
+            - name: AIRFLOW__CORE__LOAD_EXAMPLES
+              value: "false"
+            - name: AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS
+              value: "true"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: 8080
