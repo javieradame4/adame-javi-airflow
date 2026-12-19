@@ -53,3 +53,10 @@ Al arrancar, Airflow avisa: `Skipping masking for a secret as it's too short (<5
 menos de 5 caracteres, así que Airflow no la oculta en los logs. No impide el funcionamiento, pero conviene usar una contraseña
 más larga. Cambiarla ahora exigiría recrear el volumen de PostgreSQL, porque la imagen solo aplica `POSTGRES_PASSWORD` al inicializar
 un volumen vacío.
+
+## Observación: versión de kubectl distinta de la del clúster
+
+`minikube start` avisa: `kubectl.exe is version 1.32.2, which may have incompatibilities with Kubernetes 1.37.0`. Se usa el `kubectl`
+que incluye Docker Desktop, y Kubernetes solo garantiza compatibilidad entre cliente y servidor con una diferencia de ±1 versión menor.
+En esta práctica todos los comandos (`apply`, `rollout status`, `get`, `port-forward`) funcionaron sin problemas. Si hubiera fallado
+algo, la alternativa es usar el cliente de la misma versión que trae Minikube: `minikube kubectl -- <comando>`.

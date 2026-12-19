@@ -31,6 +31,26 @@ Entorno: Windows, comandos ejecutados en **CMD** desde la raíz del repositorio.
 | 6. Imagen | `docker images airflow-etl` | Que la imagen existe con su tag | `airflow-etl  1.0  1cfc70831bb2  3.21GB`. Casi todo el tamaño es de la imagen base de Airflow; los dos `COPY` añaden solo unos kB |
 | 6. Imagen | `docker run --rm --entrypoint ls airflow-etl:1.0 /opt/airflow/dags/etl_productos.py /opt/airflow/data/productos.csv` | Ver los archivos dentro de la imagen sin arrancar Airflow ni montar carpetas | Se listan las dos rutas: los archivos están dentro de la imagen. `--entrypoint ls` sustituye el arranque de Airflow por un `ls`, y `--rm` borra el contenedor al terminar |
 | 7. Minikube | `minikube version` / `kubectl version --client` | Versiones para el README | minikube v1.39.0, kubectl v1.32.2 (Kustomize v5.5.0) ([captura](evidencias/ej7_versiones_minikube_kubectl.png)) |
+| 7. Minikube | `minikube start --driver=docker` | Crear un clúster local de un nodo dentro de Docker Desktop | Kubernetes v1.37.0 sobre containerd, nodo con 2 CPU y 7900 MB. Aviso: el `kubectl` 1.32.2 puede tener incompatibilidades con Kubernetes 1.37 (ver [FALLOS.md](FALLOS.md)) ([captura](evidencias/ej7_minikube_start_e_image_load.png)) |
+| 7. Minikube | `minikube image load airflow-etl:1.0` | Copiar la imagen local al runtime del nodo de Minikube, que no ve las imágenes de Docker Desktop | Termina sin errores |
+| 7. Minikube | `minikube image ls \| findstr airflow-etl` | Que la imagen ya está en el nodo | `docker.io/library/airflow-etl:1.0` |
+| 7. Deployment | `kubectl --context=minikube apply -f k8s/airflow-deployment.yaml` | Crear el Deployment: imagen `airflow-etl:1.0`, `imagePullPolicy: Never`, **1 réplica**, `readinessProbe` HTTP a `/api/v2/monitor/health` | `deployment.apps/airflow-etl created` ([captura](evidencias/ej7_deployment_1de1.png)) |
+| 7. Deployment | `kubectl --context=minikube rollout status deployment/airflow-etl --timeout=180s` | Esperar a que la réplica esté disponible | `0 of 1 updated replicas are available...` → `successfully rolled out` |
+| 7. Deployment | `kubectl --context=minikube get deployment airflow-etl` | Estado del Deployment | `READY 1/1`, `AVAILABLE 1` |
+| 7. Deployment | `kubectl --context=minikube get pods` | Estado del Pod creado por el Deployment | `airflow-etl-68c594cbb7-9ggg6  1/1  Running  0 restarts` |
+| 7. Interfaz | `kubectl --context=minikube port-forward deployment/airflow-etl 8083:8080` (en otra terminal) y abrir http://localhost:8083 | Acceder a la interfaz del Pod sin crear un Service | En `localhost:8083/dags` aparece **`etl_productos`** (etiqueta `evaluacion`), sin ejecuciones y en pausa. No se ejecuta en Kubernetes, como indica el enunciado ([captura](evidencias/ej7_dag_visible_port_forward.png)) |
+
+### Notas del ejercicio 7
+
+- **`imagePullPolicy: Never`:** la imagen no está publicada en ningún registro. Con `Never`, Kubernetes usa la que ya está en el nodo
+  (cargada con `minikube image load`) y no intenta descargarla. Sin ese paso, el Pod se quedaría en `ErrImageNeverPull`.
+- **`readinessProbe`:** el Pod sale `Running` antes de estar listo. Kubernetes solo lo marca `READY 1/1` cuando el endpoint de salud
+  de Airflow responde, y por eso `rollout status` espera unos segundos.
+- **Deployment frente a Pod suelto:** el Deployment mantiene el número de réplicas declarado. Si el Pod se borra, el ReplicaSet crea otro.
+- **DAG en pausa:** el manifiesto no define `AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=false` (el compose sí), así que el DAG se carga
+  en pausa. Aquí es lo que se busca, porque este Airflow usa SQLite interno y no tiene acceso al PostgreSQL de Compose.
+- **El DAG se ve sin montar carpetas:** el Pod no tiene volúmenes; el DAG aparece porque va dentro de la imagen (ejercicio 6).
+
 
 ### Por qué se conservan los datos
 
