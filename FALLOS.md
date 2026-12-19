@@ -2,7 +2,7 @@
 
 | Síntoma | Diagnóstico: comando/log | Causa | Solución aplicada | Verificación |
 |---|---|---|---|---|
-| Al lanzar `etl_productos`, `extraer` y `transformar` terminan bien pero **`cargar` falla** | Log de la tarea en la interfaz y `docker compose logs airflow \| findstr /i "error refused"`: `OperationalError: connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused` en `psycopg2.connect` (línea 41 del DAG) | `ETL_DB_HOST` valía `localhost` (en `.env.example`, y por tanto en `.env`, y como valor por defecto en `docker-compose.yml`). Dentro del contenedor de Airflow, `localhost` es **el propio contenedor de Airflow**, donde no hay ningún PostgreSQL escuchando | `ETL_DB_HOST=postgres` en `.env.example` y en `.env`, y valor por defecto `${ETL_DB_HOST:-postgres}` en `docker-compose.yml` | _(pendiente de completar con la ejecución corregida)_ |
+| Al lanzar `etl_productos`, `extraer` y `transformar` terminan bien pero **`cargar` falla** | Log de la tarea en la interfaz y `docker compose logs airflow \| findstr /i "error refused"`: `OperationalError: connection to server at "localhost" (127.0.0.1), port 5432 failed: Connection refused` en `psycopg2.connect` (línea 41 del DAG) | `ETL_DB_HOST` valía `localhost` (en `.env.example`, y por tanto en `.env`, y como valor por defecto en `docker-compose.yml`). Dentro del contenedor de Airflow, `localhost` es **el propio contenedor de Airflow**, donde no hay ningún PostgreSQL escuchando | `ETL_DB_HOST=postgres` en `.env.example` y en `.env`, y valor por defecto `${ETL_DB_HOST:-postgres}` en `docker-compose.yml` | `docker compose exec airflow printenv ETL_DB_HOST` → `postgres`; nueva ejecución del DAG con `extraer`, `transformar` y `cargar` en **Exitoso**; la consulta a `productos` devuelve las 3 filas transformadas |
 
 ## Detalle: la tarea `cargar` no conecta con PostgreSQL
 
@@ -38,8 +38,14 @@ una red común (`adame-javi-airflow_default`) con DNS interno, donde cada servic
 contenedor de PostgreSQL. Llega así al puerto 5432 por la red interna, igual que ya hacía la conexión de metadatos de Airflow.
 No hace falta publicar el puerto 5432 en el host.
 
-**Verificación.** _(pendiente: `printenv ETL_DB_HOST` dentro del contenedor, nueva ejecución del DAG con las tres tareas en verde y
-consulta a la tabla `productos`)._
+**Verificación.**
+1. `docker compose up -d` detecta el cambio de configuración y **recrea solo el contenedor `airflow`**. `postgres` sigue igual
+   (Healthy) y conserva su volumen.
+2. `docker compose exec airflow printenv ETL_DB_HOST` → `postgres` ([captura](evidencias/fase3_correccion_printenv.png)).
+3. Nueva ejecución manual del DAG: las tres tareas terminan en **Exitoso**, `cargar` en 0,2 s y el run completo en unos 5 s
+   ([captura](evidencias/fase3_dag_ejecucion_correcta.png)).
+4. `SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;` devuelve TECLADO 24.20, RATON 12.10 y PANTALLA 121.00
+   ([captura](evidencias/fase4_consulta_productos.png)).
 
 ## Observación: contraseña demasiado corta para enmascararse
 
