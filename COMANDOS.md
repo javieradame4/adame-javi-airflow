@@ -21,6 +21,26 @@ Entorno: Windows, comandos ejecutados en **CMD** desde la raíz del repositorio.
 | 3. Corrección | `docker compose exec airflow printenv ETL_DB_HOST` | Que el contenedor ya tiene el valor nuevo | `postgres` |
 | 3. Ejecutar DAG | Interfaz → `etl_productos` → **Trigger** | Que las tres tareas terminan bien después de la corrección | Run `manual__2026-12-19T16:41:04` **Exitoso**: `extraer`, `transformar` y `cargar` en Exitoso, duración total de unos 5 s ([captura](evidencias/fase3_dag_ejecucion_correcta.png)) |
 | 4. Verificar | `docker compose exec postgres psql -U airflow -d datos -c "SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;"` | Que los datos llegan a `datos.productos` con la transformación aplicada | 3 filas: `TECLADO` 24.20, `RATON` 12.10, `PANTALLA` 121.00. Los nombres no tienen espacios y están en mayúsculas, y los precios llevan el 21 % de IVA (20 → 24,20; 10 → 12,10; 100 → 121,00) ([captura](evidencias/fase4_consulta_productos.png)) |
+| 4. Verificar | Segunda ejecución del DAG (**Trigger**) y la misma consulta | Qué pasa con el número de filas al repetir la ETL | **6 filas**: se repiten TECLADO, RATON y PANTALLA con ids 4 a 6. La tarea `cargar` hace un `INSERT` sin borrar ni comprobar los datos anteriores, así que cada ejecución añade las filas otra vez: el DAG **no es idempotente** ([captura](evidencias/fase4_segunda_ejecucion_6_filas.png)) |
+| 5. Persistencia | `... -c "SELECT COUNT(*) FROM productos;"` | Número de filas antes de parar | `6` ([captura](evidencias/fase5_persistencia_down_up.png)) |
+| 5. Persistencia | `docker compose down` | Parar y eliminar contenedores y red, sin `-v` | Se eliminan `airflow-1`, `postgres-1` y la red `adame-javi-airflow_default`. El volumen `postgres_data` **no** se elimina |
+| 5. Persistencia | `docker compose up -d` y `docker compose ps` | Volver a crear el stack desde cero | Red y contenedores nuevos; `postgres` (healthy) y `airflow` Up |
+| 5. Persistencia | `... -c "SELECT COUNT(*) FROM productos;"` | Que los datos han sobrevivido | `6`, el mismo número que antes: los contenedores son nuevos, pero PostgreSQL ha montado el mismo volumen con nombre y encuentra sus ficheros |
+
+### Por qué se conservan los datos
+
+`docker compose down` elimina contenedores y red, pero no los volúmenes con nombre declarados en `volumes:`. PostgreSQL guarda
+sus ficheros en `/var/lib/postgresql`, montado sobre el volumen `adame-javi-airflow_postgres_data`. Al volver a arrancar, el contenedor
+nuevo monta el mismo volumen y encuentra las bases `airflow` y `datos` tal como estaban. Por eso tampoco se vuelve a ejecutar
+`postgres-init/01-crear-base-datos.sql`: la imagen solo lanza los scripts de `/docker-entrypoint-initdb.d` cuando el directorio de datos
+está vacío. `docker compose down -v` sí borraría el volumen, y con él los datos.
+
+### Sobre la duplicación de filas
+
+Que el DAG no sea idempotente se debe al diseño de la tarea `cargar` del material inicial, no a la configuración de los contenedores.
+Mejora posible: vaciar la tabla antes de insertar (`TRUNCATE`) o definir una clave única por producto y usar
+`INSERT ... ON CONFLICT DO UPDATE`.
+
 
 ## Servicios de Docker Compose
 
